@@ -1,5 +1,5 @@
 # Shopify app config. Fill client_id and application_url, then run:  shopify app deploy
-client_id = "YOUR_CLIENT_ID"
+client_id = "3bc086d1f76705b1b10df42f7abff247"
 name = "Shipment tracker"
 application_url = "https://boris612-ui.github.io/shipment-tracker/"
 embedded = true
