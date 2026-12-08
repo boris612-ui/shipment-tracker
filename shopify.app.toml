@@ -1,0 +1,22 @@
+# Shopify app config. Fill client_id and application_url, then run:  shopify app deploy
+client_id = "YOUR_CLIENT_ID"
+name = "Shipment tracker"
+application_url = "https://YOUR-HOSTED-PAGE/"
+embedded = true
+
+[access_scopes]
+scopes = "read_orders"
+
+[access.admin]
+# Lets the dashboard page call your store's Admin API directly, so the app needs no server.
+direct_api_mode = "offline"
+embedded_app_direct_api_access = true
+
+[auth]
+redirect_urls = ["https://YOUR-HOSTED-PAGE/"]
+
+[webhooks]
+api_version = "2026-10"
+
+[build]
+include_config_on_deploy = true

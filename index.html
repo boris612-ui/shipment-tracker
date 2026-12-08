@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="shopify-api-key" content="YOUR_CLIENT_ID">
+<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
+<script src="rules.js"></script>
+<title>Shipments</title>
+<style>
+  :root { --bg:#f1f1f1; --card:#fff; --text:#303030; --muted:#616161; --line:#e3e3e3;
+          --red:#c70a24; --red-bg:#fee9e8; --amber:#8a6116; --amber-bg:#fff1d6; --green:#0c5132; --green-bg:#cdfee1; --blue:#00527c; --blue-bg:#e0f0ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:20px; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  h1 { font-size:20px; margin:0; }
+  .bar { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:13px; }
+  button { font:inherit; border:1px solid #303030; background:#303030; color:#fff; border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:16px; }
+  .tile { background:var(--card); border-radius:12px; padding:12px 16px; box-shadow:0 1px 0 rgba(0,0,0,.07); cursor:pointer; border:2px solid transparent; }
+  .tile.on { border-color:#303030; }
+  .tile b { display:block; font-size:22px; }
+  .card { background:var(--card); border-radius:12px; box-shadow:0 1px 0 rgba(0,0,0,.07); overflow:hidden; }
+  .tools { padding:12px; border-bottom:1px solid var(--line); }
+  input[type=search] { width:100%; padding:7px 10px; border:1px solid #c9c9c9; border-radius:8px; font:inherit; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; color:var(--muted); font-size:12px; background:#fafafa; }
+  tr.order { cursor:pointer; } tr.order:hover { background:#fafafa; }
+  tr.detail td { background:#fafafa; padding:0 12px 12px 36px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:8px; font-size:12px; font-weight:550; background:#ebebeb; white-space:nowrap; margin:0 4px 4px 0; }
+  .b-red { background:var(--red-bg); color:var(--red); } .b-amber { background:var(--amber-bg); color:var(--amber); }
+  .b-green { background:var(--green-bg); color:var(--green); } .b-blue { background:var(--blue-bg); color:var(--blue); }
+  .parcel { border-top:1px solid var(--line); padding:8px 0; display:grid; grid-template-columns:1.2fr 1fr 2fr 1fr; gap:8px; }
+  .parcel:first-child { border-top:0; }
+  .empty { padding:40px; text-align:center; color:var(--muted); }
+  a { color:#005bd3; text-decoration:none; } a:hover { text-decoration:underline; }
+  .err { background:var(--red-bg); color:var(--red); padding:12px; border-radius:8px; margin-bottom:12px; display:none; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div><h1>Shipments</h1><div class="muted" id="sync">Loading from Shopify…</div></div>
+  <button id="refresh">Refresh</button>
+</div>
+<div class="err" id="err"></div>
+<div class="tiles" id="tiles"></div>
+<div class="card">
+  <div class="tools"><input type="search" id="q" placeholder="Search order, customer or tracking number"></div>
+  <table><thead><tr><th>Order</th><th>Customer</th><th>Ships from → to</th><th>Parcels</th><th>Status</th><th>Alerts</th></tr></thead>
+  <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table>
+</div>
+<script>
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
+var tone = { Delivered:'green', Failed:'red', AttemptFailed:'red', Delayed:'amber', ReadyForPickup:'amber', NoData:'', OutForDelivery:'blue', InTransit:'blue', LabelCreated:'' };
+var flagTone = { failed_attempt:'red', delivery_failed:'red', carrier_delay:'amber', stuck:'amber', no_scan:'amber', late:'amber', pickup_waiting:'amber', no_tracking:'' };
+var fmt = function (iso) { return iso ? new Date(iso).toLocaleString(undefined, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '–'; };
+var S = { orders: [], filter: 'attention', open: {} };
+
+var FILTERS = {
+  attention: { label: 'Need attention', test: function (o) { return o.parcels.some(function (p) { return p.flags.some(function (f) { return f !== 'no_tracking'; }); }); } },
+  failed:    { label: 'Failed delivery', test: function (o) { return o.parcels.some(function (p) { return p.flags.indexOf('failed_attempt') >= 0 || p.flags.indexOf('delivery_failed') >= 0; }); } },
+  manual:    { label: 'Check manually', test: function (o) { return o.parcels.some(function (p) { return p.flags.indexOf('no_tracking') >= 0; }); } },
+  transit:   { label: 'On the way', test: function (o) { return o.status !== 'Delivered'; } },
+  delivered: { label: 'Delivered', test: function (o) { return o.status === 'Delivered'; } },
+  all:       { label: 'All (60 days)', test: function () { return true; } },
+};
+
+function badges(flags) {
+  return flags.map(function (f) { return '<span class="badge b-' + flagTone[f] + '">' + esc(S.flagLabels[f]) + '</span>'; }).join('');
+}
+
+function render() {
+  document.getElementById('tiles').innerHTML = Object.keys(FILTERS).map(function (k) {
+    return '<div class="tile ' + (S.filter === k ? 'on' : '') + '" data-f="' + k + '"><span class="muted">' + FILTERS[k].label + '</span><b>' + S.orders.filter(FILTERS[k].test).length + '</b></div>';
+  }).join('');
+  var q = document.getElementById('q').value.trim().toLowerCase();
+  var list = S.orders.filter(FILTERS[S.filter].test).filter(function (o) {
+    return !q || [o.name, o.customerName, o.customerEmail].concat(o.parcels.map(function (p) { return p.trackingNumber; })).join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  if (!list.length) { document.getElementById('rows').innerHTML = '<tr><td colspan="6" class="empty">Nothing here.</td></tr>'; return; }
+  var store = (S.shop || '').replace('.myshopify.com', '');
+  document.getElementById('rows').innerHTML = list.map(function (o) {
+    var flags = []; o.parcels.forEach(function (p) { p.flags.forEach(function (f) { if (flags.indexOf(f) < 0) flags.push(f); }); });
+    var open = S.open[o.id];
+    var origins = []; o.parcels.forEach(function (p) { if (origins.indexOf(p.origin) < 0) origins.push(p.origin); });
+    var row = '<tr class="order" data-id="' + esc(o.id) + '">' +
+      '<td><b>' + (open ? '▾ ' : '▸ ') + esc(o.name) + '</b><div class="muted">' + fmt(o.createdAt) + '</div></td>' +
+      '<td>' + esc(o.customerName) + '<div class="muted">' + esc(o.customerEmail) + '</div></td>' +
+      '<td>' + esc(origins.join(' + ') || '–') + ' → ' + esc(o.shipCountry) + '</td>' +
+      '<td>' + o.deliveredCount + '/' + o.parcelCount + ' delivered</td>' +
+      '<td><span class="badge b-' + tone[o.status] + '">' + esc(S.statusLabels[o.status]) + '</span></td>' +
+      '<td>' + (badges(flags) || '<span class="muted">–</span>') + '</td></tr>';
+    if (!open) return row;
+    return row + '<tr class="detail"><td colspan="6">' + o.parcels.map(function (p) {
+      return '<div class="parcel">' +
+        '<div><b>' + esc(p.carrier || 'Carrier') + '</b> <span class="muted">from ' + esc(p.origin) + '</span><br>' +
+          (p.trackingUrl ? '<a href="' + esc(p.trackingUrl) + '" target="_blank">' + esc(p.trackingNumber) + '</a>' : esc(p.trackingNumber)) + '</div>' +
+        '<div><span class="badge b-' + tone[p.status] + '">' + esc(S.statusLabels[p.status]) + '</span><div class="muted">Shipped ' + fmt(p.shippedAt) + '</div></div>' +
+        '<div>' + esc(p.lastEvent || 'No carrier scans in Shopify') + '<div class="muted">' + esc(p.lastLocation || '') + (p.lastEventAt ? ' · ' + fmt(p.lastEventAt) : '') + '</div></div>' +
+        '<div>' + badges(p.flags) + (p.lastMile ? '<div class="muted">Last mile: ' + esc(p.lastMile.carrier) + ' ' + (p.lastMile.url ? '<a href="' + esc(p.lastMile.url) + '" target="_blank">' + esc(p.lastMile.number) + '</a>' : esc(p.lastMile.number)) + '</div>' : '') + (p.eta && p.status !== 'Delivered' ? '<div class="muted">ETA ' + fmt(p.eta) + '</div>' : '') + '</div></div>';
+    }).join('') + '<div style="padding-top:6px"><a href="shopify://admin/orders/' + esc(o.id.split('/').pop()) + '" target="_top">Open order in Shopify →</a></div></td></tr>';
+  }).join('');
+}
+
+var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders(first:25,after:$cursor,query:$q,sortKey:CREATED_AT,reverse:true){' +
+  'pageInfo{hasNextPage endCursor} nodes{id name createdAt email customer{displayName} shippingAddress{countryCodeV2} ' +
+  'fulfillments(first:4){id createdAt status displayStatus deliveredAt inTransitAt estimatedDeliveryAt ' +
+  'location{name address{countryCode}} trackingInfo(first:2){number company url} ' +
+  'events(first:3,sortKey:HAPPENED_AT,reverse:true){nodes{status happenedAt message city country}}}}}}';
+var LOOKBACK_DAYS = 60;
+
+async function fetchOrders() {
+  var since = new Date(Date.now() - LOOKBACK_DAYS * DAY_MS).toISOString().slice(0, 10);
+  var q = 'created_at:>=' + since + ' AND (fulfillment_status:shipped OR fulfillment_status:partial)';
+  var out = [], cursor = null, shop = '';
+  do {
+    // App Bridge sends this straight to your store's Admin API, so no server is needed.
+    var res = await fetch('shopify:admin/api/2026-10/graphql.json', {
+      method: 'POST', body: JSON.stringify({ query: ORDERS_QUERY, variables: { cursor: cursor, q: q } }),
+    });
+    var body = await res.json();
+    if (body.errors) throw new Error(JSON.stringify(body.errors).slice(0, 300));
+    shop = body.data.shop.myshopifyDomain;
+    out = out.concat(body.data.orders.nodes);
+    cursor = body.data.orders.pageInfo.hasNextPage ? body.data.orders.pageInfo.endCursor : null;
+  } while (cursor);
+  return { shop: shop, orders: out };
+}
+
+async function load() {
+  var btn = document.getElementById('refresh');
+  btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    var d = await fetchOrders();
+    var now = new Date();
+    S.orders = d.orders.map(function (o) { return orderState(o, DEFAULT_RULES, now); }).filter(function (o) { return o.parcelCount > 0; });
+    S.statusLabels = STATUS_LABELS; S.flagLabels = FLAG_LABELS; S.shop = d.shop;
+    document.getElementById('err').style.display = 'none';
+    document.getElementById('sync').textContent = 'Updated ' + fmt(now.toISOString()) + ' · "No update" after ' + DEFAULT_RULES.stuckDays + ' days without a scan';
+    render();
+  } catch (e) {
+    var el = document.getElementById('err'); el.textContent = 'Could not load orders: ' + e.message; el.style.display = 'block';
+  }
+  btn.disabled = false; btn.textContent = 'Refresh';
+}
+
+document.getElementById('tiles').onclick = function (e) { var t = e.target.closest('.tile'); if (t) { S.filter = t.dataset.f; render(); } };
+document.getElementById('rows').onclick = function (e) {
+  if (e.target.closest('a')) return;
+  var tr = e.target.closest('tr.order'); if (!tr) return;
+  S.open[tr.dataset.id] = !S.open[tr.dataset.id]; render();
+};
+document.getElementById('q').oninput = render;
+document.getElementById('refresh').onclick = load;
+load();
+</script>
+</body>
+</html>
