@@ -1,7 +1,7 @@
 # Shopify app config. Fill client_id and application_url, then run:  shopify app deploy
 client_id = "YOUR_CLIENT_ID"
 name = "Shipment tracker"
-application_url = "https://YOUR-HOSTED-PAGE/"
+application_url = "https://boris612-ui.github.io/shipment-tracker/"
 embedded = true
 
 [access_scopes]
@@ -13,7 +13,7 @@ direct_api_mode = "offline"
 embedded_app_direct_api_access = true
 
 [auth]
-redirect_urls = ["https://YOUR-HOSTED-PAGE/"]
+redirect_urls = ["https://boris612-ui.github.io/shipment-tracker/"]
 
 [webhooks]
 api_version = "2026-10"

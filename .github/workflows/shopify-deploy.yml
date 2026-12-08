@@ -1,0 +1,22 @@
+# Sends the app settings in shopify.app.toml to Shopify whenever they change.
+# Needs the repository secret SHOPIFY_SERVICE_ACCOUNT_TOKEN (Dev Dashboard > app > Settings > App CLI automation token).
+name: Deploy app settings to Shopify
+on:
+  push:
+    branches: [main]
+    paths: [shopify.app.toml, .github/workflows/shopify-deploy.yml]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check the Client ID is filled in
+        run: |
+          if grep -q 'YOUR_CLIENT_ID' shopify.app.toml; then echo "Fill client_id in shopify.app.toml first"; exit 1; fi
+      - run: npm install -g @shopify/cli@latest
+      - run: shopify app deploy --allow-updates
+        env:
+          SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
