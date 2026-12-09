@@ -23,6 +23,8 @@ async function getToken() {
   });
   const body = await res.json().catch(() => ({}));
   if (!body.access_token) throw new Error(`Shopify token request failed (${res.status}): ${JSON.stringify(body).slice(0, 300)}`);
+  console.log(`Permissions granted on the store: ${body.scope}`);
+  if (!/write_orders/.test(body.scope || '')) console.warn('write_orders is not approved yet: open the app in Shopify admin and accept the new permission.');
   return body.access_token;
 }
 
