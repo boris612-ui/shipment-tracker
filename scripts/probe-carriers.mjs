@@ -4,11 +4,12 @@ const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 const n = (k) => process.env[k] || '';
 const tests = [
   ['DPD plc', `https://tracking.dpd.de/rest/plc/en_US/${n('DPD')}`],
-  ['YunExpress', 'https://services.yuntrack.com/Track/Query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ NumberList: [n('YUN')], CaptchaVerification: '', Year: 0 }) }],
-  ['Israel Post json', `https://www.israelpost.co.il/itemtrace.nsf/trackandtraceJSON?openagent&lang=EN&itemcode=${n('ILP')}`],
-  ['Israel Post mypost', `https://mypost.israelpost.co.il/itemtrace?itemcode=${n('ILP')}`],
-  ['India Post', `https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx`],
-  ['Aramex', `https://www.aramex.com/track/results?ShipmentNumber=${n('ARAMEX')}`],
+  ['DPD status page', `https://tracking.dpd.de/status/en_US/parcel/${n('DPD')}`],
+  ['DPD NL', `https://www.dpdgroup.com/nl/mydpd/my-parcels/track?lang=en&parcelNumber=${n('DPD')}`],
+  ['YunExpress GET', `https://services.yuntrack.com/Track/Query?NumberList=${n('YUN')}`],
+  ['YunExpress page', `https://www.yuntrack.com/parcelTracking?id=${n('YUN')}`],
+  ['India Post home', 'https://www.indiapost.gov.in/'],
+  ['India Post new', `https://www.indiapost.gov.in/track-result/article-number/${n('INP')}`],
 ];
 function shape(v, d = 0) {
   if (Array.isArray(v)) return `[${v.length}${v.length ? ' x ' + shape(v[0], d + 1) : ''}]`;
@@ -22,5 +23,5 @@ for (const [name, url, opts = {}] of tests) {
     let info = `${text.length} bytes, ${res.headers.get('content-type')}`;
     try { info += ' JSON ' + shape(JSON.parse(text)); } catch { info += ' text: ' + (/captcha|cloudflare|challenge|access denied|incapsula|akamai/i.exec(text) || ['no block words'])[0]; }
     console.log(`${name}: HTTP ${res.status}, ${info}`);
-  } catch (e) { console.log(`${name}: failed ${e.message}`); }
+  } catch (e) { console.log(`${name}: failed ${e.message} ${e.cause ? (e.cause.code || e.cause.message) : ''}`); }
 }
