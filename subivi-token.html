@@ -23,7 +23,7 @@
 // One-time helper: gets a permanent Admin API token for the "Subivi connector" app.
 // Everything happens in your browser between you and Shopify. Nothing is sent to or stored by this page.
 var SHOP = 'primitive-tribal-craft.myshopify.com';
-var SCOPES = 'read_orders,write_orders,read_customers,read_products,read_locations,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_assigned_fulfillment_orders,write_assigned_fulfillment_orders';
+var SCOPES = 'read_orders,write_orders,read_customers,read_products,read_locations,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_assigned_fulfillment_orders,write_assigned_fulfillment_orders,read_third_party_fulfillment_orders,write_third_party_fulfillment_orders';
 var REDIRECT = location.origin + location.pathname;
 var app = document.getElementById('app');
 var p = new URLSearchParams(location.search);
