@@ -90,8 +90,8 @@ function invoiceLines(rows, roles) {
 
 /**
  * Compare invoice lines with the parcels in Shopify.
- * parcels: [{ orderId, orderName, trackingNumber, origin, originCountry, shippedAt, cost: {shipping,tax}|null }]
- * Returns { lines: [...with status], missing: parcels shipped in `month` from `originCountry` not on the invoice }.
+ * parcels: [{ orderId, orderName, trackingNumber, origin, source, shippedAt, cost: {shipping,tax}|null }]
+ * Returns { lines: [...with status], missing: parcels shipped in `month` from `source` (e.g. subivi) not on the invoice }.
  */
 function checkInvoice(lines, parcels, opts) {
   opts = opts || {};
@@ -116,7 +116,7 @@ function checkInvoice(lines, parcels, opts) {
     }
     if (p) r.parcels = [p];
     else if (l.order && byOrder[l.order]) {
-      r.parcels = byOrder[l.order].filter(function (x) { return !opts.originCountry || x.originCountry === opts.originCountry; });
+      r.parcels = byOrder[l.order].filter(function (x) { return !opts.source || x.source === opts.source; });
       if (!r.parcels.length) r.parcels = byOrder[l.order];
       r.byOrder = true;
     }
@@ -138,7 +138,7 @@ function checkInvoice(lines, parcels, opts) {
   var missing = parcels.filter(function (p) {
     return !seen[p.key || p.trackingNumber] &&
       (!opts.month || String(p.shippedAt || '').slice(0, 7) === opts.month) &&
-      (!opts.originCountry || p.originCountry === opts.originCountry);
+      (!opts.source || p.source === opts.source);
   });
   return { lines: out, missing: missing };
 }
@@ -152,7 +152,7 @@ if (typeof module !== 'undefined') {
 
 if (typeof document !== 'undefined') (function () {
   var SHEETJS = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
-  var A = { month: '', from: 'IL', currency: localStorage.getItem('acct.currency') || 'USD', invoice: null, result: null, saving: {} };
+  var A = { month: '', from: 'subivi', currency: localStorage.getItem('acct.currency') || 'USD', invoice: null, result: null, saving: {} };
   var $ = function (id) { return document.getElementById(id); };
   var money = function (n) { return n == null ? '–' : (Math.round(n * 100) / 100).toFixed(2); };
   var monthLabel = function (m) { var d = new Date(m + '-15T00:00:00Z'); return d.toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
@@ -164,7 +164,7 @@ if (typeof document !== 'undefined') (function () {
       var costs = (window.S.costs || {})[o.id] || {};
       o.parcels.forEach(function (p) {
         out.push({ key: o.id + '|' + p.trackingNumber, orderId: o.id, orderName: o.name, customerName: o.customerName,
-          trackingNumber: p.trackingNumber, carrier: p.carrier, origin: p.origin, originCountry: p.originCountry,
+          trackingNumber: p.trackingNumber, carrier: p.carrier, origin: p.origin, originCountry: p.originCountry, source: p.source,
           shippedAt: p.shippedAt, shipCountry: o.shipCountry, cost: costs[p.trackingNumber] || null });
       });
     });
@@ -176,7 +176,7 @@ if (typeof document !== 'undefined') (function () {
     return Object.keys(m).sort().reverse();
   }
 
-  function fromOk(p) { return A.from === 'all' || (A.from === 'IL' ? p.originCountry === 'IL' : p.originCountry !== 'IL'); }
+  function fromOk(p) { return A.from === 'all' || p.source === A.from; }
 
   window.renderAccounting = function () {
     var parcels = allParcels();
@@ -332,7 +332,7 @@ if (typeof document !== 'undefined') (function () {
     if (roles.indexOf('tracking') < 0 && roles.indexOf('order') < 0) { $('a-result').innerHTML = '<div class="err" style="display:block">Pick the tracking number or order number column.</div>'; return; }
     if (roles.indexOf('shipping') < 0 && roles.indexOf('tax') < 0) { $('a-result').innerHTML = '<div class="err" style="display:block">Pick at least one amount column (Shipping or Tax).</div>'; return; }
     var lines = invoiceLines(A.invoice.rows, roles);
-    A.result = checkInvoice(lines, allParcels(), { month: A.month, originCountry: 'IL' });
+    A.result = checkInvoice(lines, allParcels(), { month: A.month, source: 'subivi' });
     renderResult();
   });
 
@@ -347,7 +347,7 @@ if (typeof document !== 'undefined') (function () {
     $('a-result').innerHTML =
       '<div class="tiles" style="margin-top:14px">' + tile('Invoice lines', res.lines.length) + tile('Invoice total', money(invShip + invTax)) +
       tile('Matches', count.match) + tile('Different', count.different) + tile('Not in Shopify', count.not_found) +
-      tile('Shipped from Israel in ' + esc(monthLabel(A.month).split(' ')[0]) + ', not on invoice', res.missing.length) + '</div>' +
+      tile('Subivi parcels from ' + esc(monthLabel(A.month).split(' ')[0]) + ' not on invoice', res.missing.length) + '</div>' +
       (fillable.length ? '<p><button id="a-fill">Save invoice amounts for ' + fillable.length + ' parcel' + (fillable.length > 1 ? 's' : '') + ' with no cost yet</button> <span class="muted" id="a-fill-msg"></span></p>' : '') +
       '<table class="cards"><thead><tr><th>Result</th><th>Order</th><th>Tracking</th><th>Invoice shipping</th><th>Invoice tax</th><th>Saved shipping</th><th>Saved tax</th><th>Difference</th></tr></thead><tbody>' +
       lines.map(function (r) {
@@ -360,7 +360,7 @@ if (typeof document !== 'undefined') (function () {
           '<td data-l="Saved shipping">' + (r.recordedShipping != null ? money(r.recordedShipping) : '–') + '</td><td data-l="Saved tax">' + (r.recordedTax != null ? money(r.recordedTax) : '–') + '</td>' +
           '<td class="wide">' + (diff ? '<b style="color:var(--red)">' + (r.diffShipping + r.diffTax > 0 ? '+' : '') + diff + '</b>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>' +
-      (res.missing.length ? '<h3 style="font-size:15px;margin:18px 0 6px">Shipped from Israel in ' + esc(monthLabel(A.month)) + ' but not on this invoice</h3><table><tbody>' +
+      (res.missing.length ? '<h3 style="font-size:15px;margin:18px 0 6px">Shipped with Subivi in ' + esc(monthLabel(A.month)) + ' but not on this invoice</h3><table><tbody>' +
         res.missing.map(function (p) { return '<tr><td><b>' + esc(p.orderName) + '</b></td><td>' + fmtDay(p.shippedAt) + '</td><td>' + esc(p.carrier) + ' ' + esc(p.trackingNumber) + '</td></tr>'; }).join('') + '</tbody></table>' : '');
   }
 
@@ -372,7 +372,7 @@ if (typeof document !== 'undefined') (function () {
       await saveCosts(fillable.map(function (r) {
         return { orderId: r.parcels[0].orderId, tracking: r.parcels[0].trackingNumber, shipping: r.line.shipping, tax: r.line.tax, source: 'invoice', invoice: A.invoice.name };
       }));
-      A.result = checkInvoice(invoiceLines(A.invoice.rows, A.invoice.roles), allParcels(), { month: A.month, originCountry: 'IL' });
+      A.result = checkInvoice(invoiceLines(A.invoice.rows, A.invoice.roles), allParcels(), { month: A.month, source: 'subivi' });
       window.renderAccounting();
     } catch (err) { $('a-fill-msg').textContent = 'Not saved: ' + err.message; e.target.disabled = false; }
   });

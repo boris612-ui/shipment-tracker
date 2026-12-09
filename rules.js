@@ -5,7 +5,7 @@
 
 var DEFAULT_RULES = {
   stuckDays: 3,              // no carrier scan for this many days => "No update"
-  noScanDays: { IL: 8 },     // label made but never scanned; Israel->USPS takes ~6 days to first US scan
+  noScanDays: { IL: 8, IN: 8 }, // label made but never scanned; Israel->USPS takes ~6 days to first US scan
   noScanDaysDefault: 3,
   maxDaysDomestic: 8,        // shipped longer ago than this (same country) => "Taking too long"
   maxDaysInternational: 21,  // same, cross-border
@@ -52,6 +52,24 @@ var EVENT_TO_STATUS = {
 };
 var NOT_A_SCAN = { LABEL_PURCHASED: 1, LABEL_PRINTED: 1, CONFIRMED: 1 };
 
+/**
+ * Where a parcel really ships from. Items made to order in India are fulfilled from the
+ * "Israel" location in Shopify, so they are recognised by carrier or by an India Post number (..IN).
+ * source: subivi (Israel, FedEx/USPS), israel_other (Israel Post etc.), india, tops (US), other.
+ */
+function shipSource(f) {
+  var t = (f.trackingInfo || [])[0] || {};
+  var carrier = String(t.company || ''), number = String(t.number || '').toUpperCase().replace(/\s/g, '');
+  var locName = (f.location && f.location.name) || '';
+  var country = (f.location && f.location.address && f.location.address.countryCode) || '';
+  if (/india\s*post|\bdpd\b/i.test(carrier) || /^[A-Z]{2}\d{9}IN$/.test(number)) return { origin: 'India', originCountry: 'IN', source: 'india' };
+  if (country === 'IL') return { origin: locName || 'Israel', originCountry: 'IL', source: /fedex|usps/i.test(carrier) ? 'subivi' : 'israel_other' };
+  if (country === 'US') return { origin: locName, originCountry: 'US', source: 'tops' };
+  return { origin: locName, originCountry: country, source: 'other' };
+}
+
+var SOURCE_LABELS = { subivi: 'Israel, Subivi (FedEx/USPS)', israel_other: 'Israel, other (Israel Post…)', india: 'India', tops: 'TOpS', other: 'Other' };
+
 function daysBetween_(fromIso, now) {
   return fromIso ? (now.getTime() - new Date(fromIso).getTime()) / DAY_MS : null;
 }
@@ -66,7 +84,8 @@ function parcelState(f, destCountry, rules, now) {
   for (var i = 0; i < events.length; i++) {
     if (!NOT_A_SCAN[events[i].status]) { lastScan = events[i]; break; }
   }
-  var origin = (f.location && f.location.address && f.location.address.countryCode) || '';
+  var src = shipSource(f);
+  var origin = src.originCountry;
 
   var status;
   if (f.deliveredAt) status = 'Delivered';
@@ -103,9 +122,10 @@ function parcelState(f, destCountry, rules, now) {
     id: f.id,
     trackingNumber: tracking.number || '',
     carrier: tracking.company || '',
-    trackingUrl: tracking.url || '',
-    origin: (f.location && f.location.name) || '',
+    trackingUrl: tracking.url || (tracking.number ? 'https://t.17track.net/en#nums=' + encodeURIComponent(tracking.number) : ''),
+    origin: src.origin,
     originCountry: origin,
+    source: src.source,
     shippedAt: f.createdAt,
     status: status,
     lastEvent: latest ? latest.message : null,
@@ -196,5 +216,5 @@ function mergeEpg(f, epg) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { parseEpgHtml: parseEpgHtml, mergeEpg: mergeEpg, epgEventStatus: epgEventStatus, parcelState: parcelState, orderState: orderState, DEFAULT_RULES: DEFAULT_RULES, EMAIL_FLAGS: EMAIL_FLAGS };
+  module.exports = { parseEpgHtml: parseEpgHtml, mergeEpg: mergeEpg, epgEventStatus: epgEventStatus, parcelState: parcelState, orderState: orderState, DEFAULT_RULES: DEFAULT_RULES, EMAIL_FLAGS: EMAIL_FLAGS, shipSource: shipSource };
 }

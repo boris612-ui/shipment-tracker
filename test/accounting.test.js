@@ -36,11 +36,11 @@ test('invoice lines add up repeated rows and skip totals', () => {
 
 test('checkInvoice statuses and missing parcels', () => {
   const parcels = [
-    { orderId: 'o1', orderName: '#6920', trackingNumber: '771234567890', originCountry: 'IL', shippedAt: '2026-11-03T10:00:00Z', cost: { shipping: 21.5, tax: 3 } },
-    { orderId: 'o2', orderName: '#6912', trackingNumber: '771234567891', originCountry: 'IL', shippedAt: '2026-11-05T10:00:00Z', cost: { shipping: 20, tax: 0 } },
-    { orderId: 'o3', orderName: '#6891', trackingNumber: '771234567892', originCountry: 'IL', shippedAt: '2026-11-06T10:00:00Z', cost: null },
-    { orderId: 'o4', orderName: '#6907', trackingNumber: '771234567893', originCountry: 'IL', shippedAt: '2026-11-07T10:00:00Z', cost: null },
-    { orderId: 'o5', orderName: '#6909', trackingNumber: '9400111', originCountry: 'US', shippedAt: '2026-11-07T10:00:00Z', cost: null },
+    { orderId: 'o1', orderName: '#6920', trackingNumber: '771234567890', source: 'subivi', shippedAt: '2026-11-03T10:00:00Z', cost: { shipping: 21.5, tax: 3 } },
+    { orderId: 'o2', orderName: '#6912', trackingNumber: '771234567891', source: 'subivi', shippedAt: '2026-11-05T10:00:00Z', cost: { shipping: 20, tax: 0 } },
+    { orderId: 'o3', orderName: '#6891', trackingNumber: '771234567892', source: 'subivi', shippedAt: '2026-11-06T10:00:00Z', cost: null },
+    { orderId: 'o4', orderName: '#6907', trackingNumber: '771234567893', source: 'subivi', shippedAt: '2026-11-07T10:00:00Z', cost: null },
+    { orderId: 'o5', orderName: '#6909', trackingNumber: '9400111', source: 'tops', shippedAt: '2026-11-07T10:00:00Z', cost: null },
   ];
   const lines = [
     { tracking: '771234567890', order: '', shipping: 21.5, tax: 3, rows: [0] },
@@ -48,8 +48,20 @@ test('checkInvoice statuses and missing parcels', () => {
     { tracking: '', order: '6891', shipping: 15, tax: 0, rows: [2] },
     { tracking: '999999999999', order: '', shipping: 9, tax: 0, rows: [3] },
   ];
-  const r = A.checkInvoice(lines, parcels, { month: '2026-11', originCountry: 'IL' });
+  const r = A.checkInvoice(lines, parcels, { month: '2026-11', source: 'subivi' });
   assert.deepEqual(r.lines.map(x => x.status), ['match', 'different', 'not_recorded', 'not_found']);
   assert.equal(r.lines[1].diffShipping, 2);
   assert.deepEqual(r.missing.map(p => p.orderName), ['#6907']);
+});
+
+const R = require('../rules.js');
+test('shipSource recognises India, Israel Post, Subivi and TOpS', () => {
+  const il = { name: 'Israel', address: { countryCode: 'IL' } }, us = { name: 'TOpS', address: { countryCode: 'US' } };
+  const f = (company, number, location) => ({ location, trackingInfo: [{ company, number }] });
+  assert.equal(R.shipSource(f('Other', 'LP991994555IN', il)).source, 'india');
+  assert.equal(R.shipSource(f('DPD', '01475244684521', il)).origin, 'India');
+  assert.equal(R.shipSource(f('Israel Post', '01006287426US', il)).source, 'israel_other');
+  assert.equal(R.shipSource(f('FedEx', '386410202780', il)).source, 'subivi');
+  assert.equal(R.shipSource(f('USPS', '9200190389598100255305', il)).source, 'subivi');
+  assert.equal(R.shipSource(f('USPS', '9214490374015501017438', us)).source, 'tops');
 });
