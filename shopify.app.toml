@@ -5,7 +5,7 @@ application_url = "https://boris612-ui.github.io/shipment-tracker/"
 embedded = true
 
 [access_scopes]
-scopes = "read_orders"
+scopes = "read_orders,read_customers"
 
 [access.admin]
 # Lets the dashboard page call your store's Admin API directly, so the app needs no server.
@@ -18,5 +18,3 @@ redirect_urls = ["https://boris612-ui.github.io/shipment-tracker/"]
 [webhooks]
 api_version = "2026-10"
 
-[build]
-include_config_on_deploy = true
