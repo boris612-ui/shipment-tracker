@@ -36,6 +36,14 @@
   .parcel:first-child { border-top:0; }
   .empty { padding:40px; text-align:center; color:var(--muted); }
   a { color:#005bd3; text-decoration:none; } a:hover { text-decoration:underline; }
+  .tabs { display:flex; gap:4px; margin-bottom:16px; }
+  .tabs button { background:transparent; color:var(--text); border-color:transparent; }
+  .tabs button.on { background:#303030; color:#fff; }
+  .view { display:none; } .view.on { display:block; }
+  input.amt { width:90px; padding:5px 8px; border:1px solid #c9c9c9; border-radius:8px; font:inherit; text-align:right; }
+  select, input.cur { padding:6px 8px; border:1px solid #c9c9c9; border-radius:8px; font:inherit; background:#fff; }
+  .acct-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  table.map th, table.map td { white-space:nowrap; font-size:12px; }
   .err { background:var(--red-bg); color:var(--red); padding:12px; border-radius:8px; margin-bottom:12px; display:none; }
 </style>
 </head>
@@ -45,11 +53,34 @@
   <button id="refresh">Refresh</button>
 </div>
 <div class="err" id="err"></div>
+<div class="tabs"><button class="on" data-v="tracking">Tracking</button><button data-v="accounting">Accounting</button></div>
+<div class="view on" id="view-tracking">
 <div class="tiles" id="tiles"></div>
 <div class="card">
   <div class="tools"><input type="search" id="q" placeholder="Search order, customer or tracking number"></div>
   <table><thead><tr><th>Order</th><th>Customer</th><th>Ships from → to</th><th>Parcels</th><th>Status</th><th>Alerts</th></tr></thead>
   <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table>
+</div>
+</div>
+<div class="view" id="view-accounting">
+  <div class="acct-tools" style="margin-bottom:12px">
+    <label>Month <select id="a-month"></select></label>
+    <label>Shipped from <select id="a-from"><option value="IL">Israel (Subivi)</option><option value="US">TOpS</option><option value="all">Everywhere</option></select></label>
+    <label>Currency <input class="cur" id="a-currency" size="4"></label>
+  </div>
+  <div class="tiles" id="a-tiles"></div>
+  <div class="card">
+    <div class="tools muted">Type the shipping cost and tax for each parcel. It saves on the Shopify order as soon as you leave the box.</div>
+    <table><thead><tr><th>Order</th><th>Shipped</th><th>Parcel</th><th>Shipping</th><th>Tax</th><th></th></tr></thead>
+    <tbody id="a-rows"></tbody></table>
+  </div>
+  <div class="card" style="margin-top:16px;padding:14px">
+    <h2 style="font-size:16px;margin:0 0 4px">Check a Subivi invoice</h2>
+    <div class="muted">Pick the invoice Excel (or CSV). It is read here in your browser and is not uploaded anywhere. Each line is matched to a parcel by tracking number, or by order number.</div>
+    <p><input type="file" id="a-file" accept=".xlsx,.xls,.csv"> <span class="muted" id="a-inv-msg"></span></p>
+    <div id="a-map"></div>
+    <div id="a-result"></div>
+  </div>
 </div>
 <script>
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
@@ -105,7 +136,7 @@ function render() {
 }
 
 var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders(first:15,after:$cursor,query:$q,sortKey:CREATED_AT,reverse:true){' +
-  'pageInfo{hasNextPage endCursor} nodes{id name createdAt email customer{displayName} shippingAddress{countryCodeV2} epg:metafield(namespace:"shipment_tracker",key:"epg"){value} ' +
+  'pageInfo{hasNextPage endCursor} nodes{id name createdAt email customer{displayName} shippingAddress{countryCodeV2} epg:metafield(namespace:"shipment_tracker",key:"epg"){value} costs:metafield(namespace:"shipment_tracker",key:"costs"){value} ' +
   'fulfillments(first:4){id createdAt status displayStatus deliveredAt inTransitAt estimatedDeliveryAt ' +
   'location{name address{countryCode}} trackingInfo(first:2){number company url} ' +
   'events(first:10,sortKey:HAPPENED_AT,reverse:true){nodes{status happenedAt message city country}}}}}}';
@@ -146,11 +177,14 @@ async function load() {
   try {
     var d = await fetchOrders();
     var now = new Date();
+    S.costs = {};
+    d.orders.forEach(function (o) { if (o.costs && o.costs.value) { try { S.costs[o.id] = JSON.parse(o.costs.value); } catch (e) {} } });
     S.orders = d.orders.map(function (o) { return orderState(withEpg(o), DEFAULT_RULES, now); }).filter(function (o) { return o.parcelCount > 0; });
     S.statusLabels = STATUS_LABELS; S.flagLabels = FLAG_LABELS; S.shop = d.shop;
     document.getElementById('err').style.display = 'none';
     document.getElementById('sync').textContent = 'Updated ' + fmt(now.toISOString()) + ' · "No update" after ' + DEFAULT_RULES.stuckDays + ' days without a scan';
     render();
+    if (window.renderAccounting) window.renderAccounting();
   } catch (e) {
     var el = document.getElementById('err'); el.textContent = 'Could not load orders: ' + e.message; el.style.display = 'block';
   }
@@ -164,8 +198,14 @@ document.getElementById('rows').onclick = function (e) {
   S.open[tr.dataset.id] = !S.open[tr.dataset.id]; render();
 };
 document.getElementById('q').oninput = render;
+document.querySelector('.tabs').onclick = function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+  document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'view-' + b.dataset.v); });
+};
 document.getElementById('refresh').onclick = load;
 load();
 </script>
+<script src="accounting.js"></script>
 </body>
 </html>
