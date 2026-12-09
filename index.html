@@ -64,7 +64,7 @@ var FILTERS = {
   manual:    { label: 'Check manually', test: function (o) { return o.parcels.some(function (p) { return p.flags.indexOf('no_tracking') >= 0; }); } },
   transit:   { label: 'On the way', test: function (o) { return o.status !== 'Delivered'; } },
   delivered: { label: 'Delivered', test: function (o) { return o.status === 'Delivered'; } },
-  all:       { label: 'All (60 days)', test: function () { return true; } },
+  all:       { label: 'All (120 days)', test: function () { return true; } },
 };
 
 function badges(flags) {
@@ -109,7 +109,7 @@ var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders
   'fulfillments(first:4){id createdAt status displayStatus deliveredAt inTransitAt estimatedDeliveryAt ' +
   'location{name address{countryCode}} trackingInfo(first:2){number company url} ' +
   'events(first:3,sortKey:HAPPENED_AT,reverse:true){nodes{status happenedAt message city country}}}}}}';
-var LOOKBACK_DAYS = 60;
+var LOOKBACK_DAYS = 120;
 
 async function fetchOrders() {
   var since = new Date(Date.now() - LOOKBACK_DAYS * DAY_MS).toISOString().slice(0, 10);

@@ -11,7 +11,7 @@ const SHOP = process.env.SHOPIFY_SHOP;
 const CLIENT_ID = fs.readFileSync(new URL('../shopify.app.toml', import.meta.url), 'utf8').match(/client_id\s*=\s*"([^"]+)"/)[1];
 const SECRET = process.env.SHOPIFY_CLIENT_SECRET;
 const API = '2026-10';
-const LOOKBACK_DAYS = 60;
+const LOOKBACK_DAYS = 120;
 
 if (!SHOP || !SECRET) throw new Error('Set SHOPIFY_SHOP and the SHOPIFY_CLIENT_SECRET secret');
 
