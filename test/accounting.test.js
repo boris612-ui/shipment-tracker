@@ -65,3 +65,8 @@ test('shipSource recognises India, Israel Post, Subivi and TOpS', () => {
   assert.equal(R.shipSource(f('USPS', '9200190389598100255305', il)).source, 'subivi');
   assert.equal(R.shipSource(f('USPS', '9214490374015501017438', us)).source, 'tops');
 });
+test('Aramex and YunExpress from the Israel location are India', () => {
+  const il = { name: 'Israel', address: { countryCode: 'IL' } };
+  assert.equal(R.shipSource({ location: il, trackingInfo: [{ company: 'Other', number: '37318213096', url: 'https://www.aramex.com/' }] }).source, 'india');
+  assert.equal(R.shipSource({ location: il, trackingInfo: [{ company: 'YunExpress', number: 'GFUS01083384916486' }] }).source, 'india');
+});

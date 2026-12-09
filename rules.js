@@ -62,7 +62,7 @@ function shipSource(f) {
   var carrier = String(t.company || ''), number = String(t.number || '').toUpperCase().replace(/\s/g, '');
   var locName = (f.location && f.location.name) || '';
   var country = (f.location && f.location.address && f.location.address.countryCode) || '';
-  if (/india\s*post|\bdpd\b/i.test(carrier) || /^[A-Z]{2}\d{9}IN$/.test(number)) return { origin: 'India', originCountry: 'IN', source: 'india' };
+  if (/india\s*post|\bdpd\b|aramex|yun\s*express/i.test(carrier) || /aramex|yuntrack/i.test(t.url || '') || /^[A-Z]{2}\d{9}IN$/.test(number)) return { origin: 'India', originCountry: 'IN', source: 'india' };
   if (country === 'IL') return { origin: locName || 'Israel', originCountry: 'IL', source: /fedex|usps/i.test(carrier) ? 'subivi' : 'israel_other' };
   if (country === 'US') return { origin: locName, originCountry: 'US', source: 'tops' };
   return { origin: locName, originCountry: country, source: 'other' };
