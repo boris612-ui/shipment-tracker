@@ -105,7 +105,7 @@ function render() {
 }
 
 var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders(first:25,after:$cursor,query:$q,sortKey:CREATED_AT,reverse:true){' +
-  'pageInfo{hasNextPage endCursor} nodes{id name createdAt email customer{displayName} shippingAddress{countryCodeV2} ' +
+  'pageInfo{hasNextPage endCursor} nodes{id name createdAt email customer{displayName} shippingAddress{countryCodeV2} epg:metafield(namespace:"shipment_tracker",key:"epg"){value} ' +
   'fulfillments(first:4){id createdAt status displayStatus deliveredAt inTransitAt estimatedDeliveryAt ' +
   'location{name address{countryCode}} trackingInfo(first:2){number company url} ' +
   'events(first:3,sortKey:HAPPENED_AT,reverse:true){nodes{status happenedAt message city country}}}}}}';
@@ -129,13 +129,24 @@ async function fetchOrders() {
   return { shop: shop, orders: out };
 }
 
+// ePost Global scans are saved on the order by the GitHub job (scripts/epg-sync.mjs).
+function withEpg(o) {
+  if (!o.epg || !o.epg.value) return o;
+  var epg = JSON.parse(o.epg.value);
+  o.fulfillments = o.fulfillments.map(function (f) {
+    var t = (f.trackingInfo || [])[0] || {};
+    return epg[t.number] ? mergeEpg(f, epg[t.number]) : f;
+  });
+  return o;
+}
+
 async function load() {
   var btn = document.getElementById('refresh');
   btn.disabled = true; btn.textContent = 'Loading…';
   try {
     var d = await fetchOrders();
     var now = new Date();
-    S.orders = d.orders.map(function (o) { return orderState(o, DEFAULT_RULES, now); }).filter(function (o) { return o.parcelCount > 0; });
+    S.orders = d.orders.map(function (o) { return orderState(withEpg(o), DEFAULT_RULES, now); }).filter(function (o) { return o.parcelCount > 0; });
     S.statusLabels = STATUS_LABELS; S.flagLabels = FLAG_LABELS; S.shop = d.shop;
     document.getElementById('err').style.display = 'none';
     document.getElementById('sync').textContent = 'Updated ' + fmt(now.toISOString()) + ' · "No update" after ' + DEFAULT_RULES.stuckDays + ' days without a scan';
