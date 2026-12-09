@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Get a Shopify token for Subivi</title>
+<style>
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#f1f1f1; color:#303030; margin:0; padding:32px 16px; }
+  .card { max-width:620px; margin:0 auto; background:#fff; border-radius:12px; padding:24px 28px; box-shadow:0 1px 0 rgba(0,0,0,.07); }
+  h1 { font-size:20px; margin:0 0 8px; }
+  label { display:block; font-weight:600; margin:16px 0 4px; }
+  input { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #c9c9c9; border-radius:8px; font:inherit; }
+  button { margin-top:18px; background:#303030; color:#fff; border:0; border-radius:8px; padding:9px 16px; font:inherit; cursor:pointer; }
+  .muted { color:#616161; font-size:13px; }
+  .warn { background:#fff1d6; color:#8a6116; padding:10px 12px; border-radius:8px; font-size:13px; margin-top:14px; }
+  code { background:#f1f1f1; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="card" id="app"></div>
+<script>
+// One-time helper: gets a permanent Admin API token for the "Subivi connector" app.
+// Everything happens in your browser between you and Shopify. Nothing is sent to or stored by this page.
+var SHOP = 'primitive-tribal-craft.myshopify.com';
+var SCOPES = 'read_orders,write_orders,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_products,read_customers,read_locations';
+var REDIRECT = location.origin + location.pathname;
+var app = document.getElementById('app');
+var p = new URLSearchParams(location.search);
+var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
+
+if (!p.get('code')) {
+  app.innerHTML =
+    '<h1>Step 1: approve the Subivi connector</h1>' +
+    '<p>Paste the <b>Client ID</b> of the "Subivi connector" app from the Shopify Dev Dashboard. You\'ll be sent to Shopify to approve it.</p>' +
+    '<label for="cid">Client ID</label><input id="cid" autocomplete="off">' +
+    '<button id="go">Continue to Shopify</button>';
+  document.getElementById('go').onclick = function () {
+    var cid = document.getElementById('cid').value.trim();
+    if (!/^[a-f0-9]{32}$/.test(cid)) { alert('That does not look like a Client ID (32 letters and numbers).'); return; }
+    var state = crypto.randomUUID();
+    sessionStorage.setItem('subivi_state', state);
+    sessionStorage.setItem('subivi_cid', cid);
+    location.href = 'https://' + SHOP + '/admin/oauth/authorize?client_id=' + cid + '&scope=' + SCOPES +
+      '&redirect_uri=' + encodeURIComponent(REDIRECT) + '&state=' + state;
+  };
+} else {
+  var ok = p.get('state') === sessionStorage.getItem('subivi_state') && p.get('shop') === SHOP;
+  var cid = sessionStorage.getItem('subivi_cid');
+  if (!ok || !cid) {
+    app.innerHTML = '<h1>Something didn\'t match</h1><p>Please start again from <a href="' + esc(REDIRECT) + '">step 1</a>.</p>';
+  } else {
+    // A plain form post (not a script request), so Shopify's answer opens right here in your browser.
+    app.innerHTML =
+      '<h1>Step 2: get the token</h1>' +
+      '<p>Approved. Now paste the <b>Client secret</b> of the "Subivi connector" app and click the button. ' +
+      'Shopify will show a short text; the part after <code>"access_token":"</code> (it starts with <code>shpua_</code> or <code>shpat_</code>) is the token for Subivi.</p>' +
+      '<form method="post" action="https://' + SHOP + '/admin/oauth/access_token">' +
+      '<input type="hidden" name="client_id" value="' + esc(cid) + '">' +
+      '<input type="hidden" name="code" value="' + esc(p.get('code')) + '">' +
+      '<label for="sec">Client secret</label><input id="sec" name="client_secret" type="password" autocomplete="off">' +
+      '<button type="submit">Get token</button></form>' +
+      '<div class="warn">The code from Shopify works once and only for a few minutes. If it fails, start again from step 1.<br>' +
+      'Paste the token only into Subivi. Don\'t share it anywhere else.</div>';
+  }
+}
+</script>
+</body>
+</html>
