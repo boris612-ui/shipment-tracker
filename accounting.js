@@ -204,10 +204,10 @@ if (typeof document !== 'undefined') (function () {
       return '<tr data-key="' + esc(p.key) + '">' +
         '<td><a href="shopify://admin/orders/' + esc(p.orderId.split('/').pop()) + '" target="_top"><b>' + esc(p.orderName) + '</b></a><div class="muted">' + esc(p.customerName) + '</div></td>' +
         '<td>' + fmtDay(p.shippedAt) + '<div class="muted">' + esc(p.origin) + ' → ' + esc(p.shipCountry) + '</div></td>' +
-        '<td>' + esc(p.carrier) + '<div class="muted">' + esc(p.trackingNumber) + '</div></td>' +
-        '<td><input class="amt" data-f="shipping" inputmode="decimal" value="' + (c.shipping != null ? money(c.shipping) : '') + '"></td>' +
-        '<td><input class="amt" data-f="tax" inputmode="decimal" value="' + (c.tax != null ? money(c.tax) : '') + '"></td>' +
-        '<td class="muted">' + (st ? esc(st) : c.source === 'invoice' ? 'From invoice ' + esc(c.invoice || '') : c.source ? 'Entered by hand' : '') + '</td></tr>';
+        '<td class="wide">' + esc(p.carrier) + ' <span class="muted">' + esc(p.trackingNumber) + '</span></td>' +
+        '<td data-l="Shipping"><input class="amt" data-f="shipping" inputmode="decimal" value="' + (c.shipping != null ? money(c.shipping) : '') + '"></td>' +
+        '<td data-l="Tax"><input class="amt" data-f="tax" inputmode="decimal" value="' + (c.tax != null ? money(c.tax) : '') + '"></td>' +
+        '<td class="muted wide">' + (st ? esc(st) : c.source === 'invoice' ? 'From invoice ' + esc(c.invoice || '') : c.source ? 'Entered by hand' : '') + '</td></tr>';
     }).join('') : '<tr><td colspan="6" class="empty">No parcels shipped in ' + esc(monthLabel(A.month)) + ' from here.</td></tr>';
     renderInvoice();
   };
@@ -349,16 +349,16 @@ if (typeof document !== 'undefined') (function () {
       tile('Matches', count.match) + tile('Different', count.different) + tile('Not in Shopify', count.not_found) +
       tile('Shipped from Israel in ' + esc(monthLabel(A.month).split(' ')[0]) + ', not on invoice', res.missing.length) + '</div>' +
       (fillable.length ? '<p><button id="a-fill">Save invoice amounts for ' + fillable.length + ' parcel' + (fillable.length > 1 ? 's' : '') + ' with no cost yet</button> <span class="muted" id="a-fill-msg"></span></p>' : '') +
-      '<table><thead><tr><th>Result</th><th>Order</th><th>Tracking</th><th>Invoice shipping</th><th>Invoice tax</th><th>Saved shipping</th><th>Saved tax</th><th>Difference</th></tr></thead><tbody>' +
+      '<table class="cards"><thead><tr><th>Result</th><th>Order</th><th>Tracking</th><th>Invoice shipping</th><th>Invoice tax</th><th>Saved shipping</th><th>Saved tax</th><th>Difference</th></tr></thead><tbody>' +
       lines.map(function (r) {
         var s = STATUS[r.status], p = r.parcels[0];
         var diff = r.status === 'different' ? money(r.diffShipping + r.diffTax) : '';
         return '<tr><td><span class="badge b-' + s[1] + '">' + s[0] + '</span>' + (r.billedTwice ? '<span class="badge b-red">Billed twice</span>' : '') + (r.line.repeated ? '<div class="muted">' + r.line.rows.length + ' invoice rows</div>' : '') + '</td>' +
           '<td>' + (p ? esc(p.orderName) : esc(r.line.order ? '#' + r.line.order : '–')) + '</td>' +
-          '<td>' + esc(r.line.tracking || (p && r.parcels.length === 1 ? p.trackingNumber : r.parcels.length > 1 ? r.parcels.length + ' parcels' : '–')) + '</td>' +
-          '<td>' + money(r.line.shipping) + '</td><td>' + money(r.line.tax) + '</td>' +
-          '<td>' + (r.recordedShipping != null ? money(r.recordedShipping) : '–') + '</td><td>' + (r.recordedTax != null ? money(r.recordedTax) : '–') + '</td>' +
-          '<td>' + (diff ? '<b style="color:var(--red)">' + (r.diffShipping + r.diffTax > 0 ? '+' : '') + diff + '</b>' : '') + '</td></tr>';
+          '<td class="wide">' + esc(r.line.tracking || (p && r.parcels.length === 1 ? p.trackingNumber : r.parcels.length > 1 ? r.parcels.length + ' parcels' : '–')) + '</td>' +
+          '<td data-l="Invoice shipping">' + money(r.line.shipping) + '</td><td data-l="Invoice tax">' + money(r.line.tax) + '</td>' +
+          '<td data-l="Saved shipping">' + (r.recordedShipping != null ? money(r.recordedShipping) : '–') + '</td><td data-l="Saved tax">' + (r.recordedTax != null ? money(r.recordedTax) : '–') + '</td>' +
+          '<td class="wide">' + (diff ? '<b style="color:var(--red)">' + (r.diffShipping + r.diffTax > 0 ? '+' : '') + diff + '</b>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>' +
       (res.missing.length ? '<h3 style="font-size:15px;margin:18px 0 6px">Shipped from Israel in ' + esc(monthLabel(A.month)) + ' but not on this invoice</h3><table><tbody>' +
         res.missing.map(function (p) { return '<tr><td><b>' + esc(p.orderName) + '</b></td><td>' + fmtDay(p.shippedAt) + '</td><td>' + esc(p.carrier) + ' ' + esc(p.trackingNumber) + '</td></tr>'; }).join('') + '</tbody></table>' : '');
