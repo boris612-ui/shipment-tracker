@@ -76,7 +76,10 @@ function parcelState(f, destCountry, rules, now) {
 
   var flags = [];
   if (status !== 'Delivered') {
-    if (status === 'AttemptFailed') flags.push('failed_attempt');
+    // Any failed attempt in the history counts, even if newer scans came after it
+    // (e.g. attempted twice, then held or sent back).
+    var hadAttempt = events.some(function (e) { return e.status === 'ATTEMPTED_DELIVERY'; });
+    if (status === 'AttemptFailed' || hadAttempt) flags.push('failed_attempt');
     if (status === 'Failed') flags.push('delivery_failed');
     if (status === 'Delayed') flags.push('carrier_delay');
     if (status === 'ReadyForPickup') flags.push('pickup_waiting');

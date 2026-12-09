@@ -104,11 +104,11 @@ function render() {
   }).join('');
 }
 
-var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders(first:25,after:$cursor,query:$q,sortKey:CREATED_AT,reverse:true){' +
+var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders(first:15,after:$cursor,query:$q,sortKey:CREATED_AT,reverse:true){' +
   'pageInfo{hasNextPage endCursor} nodes{id name createdAt email customer{displayName} shippingAddress{countryCodeV2} epg:metafield(namespace:"shipment_tracker",key:"epg"){value} ' +
   'fulfillments(first:4){id createdAt status displayStatus deliveredAt inTransitAt estimatedDeliveryAt ' +
   'location{name address{countryCode}} trackingInfo(first:2){number company url} ' +
-  'events(first:3,sortKey:HAPPENED_AT,reverse:true){nodes{status happenedAt message city country}}}}}}';
+  'events(first:10,sortKey:HAPPENED_AT,reverse:true){nodes{status happenedAt message city country}}}}}}';
 var LOOKBACK_DAYS = 120;
 
 async function fetchOrders() {
