@@ -76,7 +76,7 @@
 <div class="tiles" id="tiles"></div>
 <div class="card">
   <div class="tools"><input type="search" id="q" placeholder="Search order, customer or tracking number"></div>
-  <table class="cards"><thead><tr><th>Order</th><th>Customer</th><th>Ships from → to</th><th>Parcels</th><th>Status</th><th>Alerts</th></tr></thead>
+  <table class="cards"><thead><tr><th>Order</th><th>Customer</th><th>Ships from → to</th><th>Parcels</th><th>Status</th><th id="lastcol">Alerts</th></tr></thead>
   <tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table>
 </div>
 </div>
@@ -128,6 +128,10 @@ function render() {
   var list = S.orders.filter(FILTERS[S.filter].test).filter(function (o) {
     return !q || [o.name, o.customerName, o.customerEmail].concat(o.parcels.map(function (p) { return p.trackingNumber; })).join(' ').toLowerCase().indexOf(q) >= 0;
   });
+  var avg = list.map(function (o) { return deliveryDays(o); }).filter(function (d) { return d != null; });
+  document.getElementById('lastcol').textContent = S.filter === 'delivered'
+    ? 'Days to deliver' + (avg.length ? ' (avg ' + (avg.reduce(function (a, b) { return a + b; }, 0) / avg.length).toFixed(1) + ')' : '')
+    : 'Alerts';
   if (!list.length) { document.getElementById('rows').innerHTML = '<tr><td colspan="6" class="empty">Nothing here.</td></tr>'; return; }
   var store = (S.shop || '').replace('.myshopify.com', '');
   document.getElementById('rows').innerHTML = list.map(function (o) {
@@ -140,7 +144,9 @@ function render() {
       '<td>' + esc(origins.join(' + ') || '–') + ' → ' + esc(o.shipCountry) + '</td>' +
       '<td>' + o.deliveredCount + '/' + o.parcelCount + ' delivered</td>' +
       '<td><span class="badge b-' + tone[o.status] + '">' + esc(S.statusLabels[o.status]) + '</span></td>' +
-      '<td>' + (badges(flags) || '<span class="muted">–</span>') + '</td></tr>';
+      (S.filter === 'delivered'
+        ? '<td data-l="Days to deliver">' + (daysToDeliver(o) || '<span class="muted">–</span>') + '</td></tr>'
+        : '<td>' + (badges(flags) || '<span class="muted">–</span>') + '</td></tr>');
     if (!open) return row;
     return row + '<tr class="detail"><td colspan="6">' + o.parcels.map(function (p) {
       return '<div class="parcel">' +
@@ -151,6 +157,20 @@ function render() {
         '<div>' + badges(p.flags) + (p.lastMile ? '<div class="muted">Last mile: ' + esc(p.lastMile.carrier) + ' ' + (p.lastMile.url ? '<a href="' + esc(p.lastMile.url) + '" target="_blank">' + esc(p.lastMile.number) + '</a>' : esc(p.lastMile.number)) + '</div>' : '') + (p.eta && p.status !== 'Delivered' ? '<div class="muted">ETA ' + fmt(p.eta) + '</div>' : '') + '</div></div>';
     }).join('') + '<div style="padding-top:6px"><a href="shopify://admin/orders/' + esc(o.id.split('/').pop()) + '" target="_top">Open order in Shopify →</a></div></td></tr>';
   }).join('');
+}
+
+// Days from shipping to delivery, per parcel; an order counts its slowest parcel.
+function parcelDays(p) {
+  return p.deliveredAt && p.shippedAt ? Math.max(0, Math.round((new Date(p.deliveredAt) - new Date(p.shippedAt)) / DAY_MS)) : null;
+}
+function deliveryDays(o) {
+  var d = o.parcels.map(parcelDays).filter(function (x) { return x != null; });
+  return d.length ? Math.max.apply(null, d) : null;
+}
+function daysToDeliver(o) {
+  var d = o.parcels.map(parcelDays);
+  if (d.every(function (x) { return x == null; })) return '';
+  return '<b>' + d.map(function (x) { return x == null ? '?' : x; }).join(' / ') + '</b> day' + (deliveryDays(o) === 1 && d.length === 1 ? '' : 's');
 }
 
 var ORDERS_QUERY = 'query($cursor:String,$q:String){shop{myshopifyDomain} orders(first:15,after:$cursor,query:$q,sortKey:CREATED_AT,reverse:true){' +

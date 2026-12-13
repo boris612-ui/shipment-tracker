@@ -133,7 +133,7 @@ function parcelState(f, destCountry, rules, now) {
     lastLocation: latest ? [latest.city, latest.country].filter(Boolean).join(', ') : null,
     daysSinceScan: lastScan ? Math.floor(daysBetween_(lastScan.happenedAt, now)) : null,
     eta: f.estimatedDeliveryAt || null,
-    deliveredAt: f.deliveredAt || null,
+    deliveredAt: f.deliveredAt || (status === 'Delivered' ? ((events.filter(function (e) { return e.status === 'DELIVERED'; })[0] || {}).happenedAt || null) : null),
     lastMile: f.lastMile || null,
     flags: flags,
   };
