@@ -152,7 +152,7 @@ function render() {
       return '<div class="parcel">' +
         '<div><b>' + esc(p.carrier || 'Carrier') + '</b> <span class="muted">from ' + esc(p.origin) + '</span><br>' +
           (p.trackingUrl ? '<a href="' + esc(p.trackingUrl) + '" target="_blank">' + esc(p.trackingNumber) + '</a>' : esc(p.trackingNumber)) + '</div>' +
-        '<div><span class="badge b-' + tone[p.status] + '">' + esc(S.statusLabels[p.status]) + '</span><div class="muted">Shipped ' + fmt(p.shippedAt) + '</div></div>' +
+        '<div><span class="badge b-' + tone[p.status] + '">' + esc(S.statusLabels[p.status]) + '</span><div class="muted">Shipped ' + fmt(p.shippedAt) + '</div>' + (parcelDays(p) != null ? '<div class="muted">Delivered in ' + parcelDays(p) + ' days</div>' : '') + '</div>' +
         '<div>' + esc(p.lastEvent || 'No carrier scans in Shopify') + '<div class="muted">' + esc(p.lastLocation || '') + (p.lastEventAt ? ' · ' + fmt(p.lastEventAt) : '') + '</div></div>' +
         '<div>' + badges(p.flags) + (p.lastMile ? '<div class="muted">Last mile: ' + esc(p.lastMile.carrier) + ' ' + (p.lastMile.url ? '<a href="' + esc(p.lastMile.url) + '" target="_blank">' + esc(p.lastMile.number) + '</a>' : esc(p.lastMile.number)) + '</div>' : '') + (p.eta && p.status !== 'Delivered' ? '<div class="muted">ETA ' + fmt(p.eta) + '</div>' : '') + '</div></div>';
     }).join('') + '<div style="padding-top:6px"><a href="shopify://admin/orders/' + esc(o.id.split('/').pop()) + '" target="_top">Open order in Shopify →</a></div></td></tr>';
